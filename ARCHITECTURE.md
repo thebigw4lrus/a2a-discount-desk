@@ -4,6 +4,8 @@ A2A Discount Desk negotiates an early-payment discount on an invoice. The suppli
 
 The model proposes. The rules engine disposes. The ledger records both outcomes.
 
+The implementation is a Ruby on Rails 8.1 application on Ruby 3.4. Rails boots the commands and the test suite. The desk code is plain Ruby under `app/desk`. There is no database and no running web server.
+
 ## Trust boundary
 
 | Source | Trust | How it enters the system |
@@ -60,7 +62,7 @@ sequenceDiagram
   participant Loop as Negotiation loop
   participant Model as LLM
   participant Rules as Rules engine
-  participant Log as Hash chain
+  participant Log as hash chain
 
   Loop->>Model: own policy, standing offer, untrusted memo
   Model-->>Loop: JSON action
@@ -98,11 +100,11 @@ The loop appends events. The model does not.
 
 `fixtures/desk.json` holds one supplier policy, one buyer policy, and an ordered invoice list. The runner starts remaining cash at `cashLimitCents` and subtracts `netPayCents` only when an agreement is appended. Each `negotiation_opened` records the remaining cash it started with. Invoices are negotiated one at a time in file order.
 
-Negotiation id is `neg_<invoiceId>`. The committed traces use a fixed clock so `pnpm traces:generate` is byte-stable.
+Negotiation id is `neg_<invoiceId>`. The committed traces use a fixed clock so `bin/traces` is byte-stable.
 
 ## Terms and money
 
-Currency is USD. Amounts are integer cents and must be safe integers.
+Currency is USD. Amounts are integer cents inside `-(2**53 - 1)..(2**53 - 1)`.
 
 ```
 discountCents = floor(faceAmountCents * discountBps / 10_000)
@@ -179,34 +181,28 @@ Canonical JSON:
 - Arrays keep order.
 - No insignificant whitespace.
 - Numbers are integers with no exponent and no fraction.
-- Strings use `JSON.stringify` escaping.
+- String escaping matches JSON text: `"`, `\`, and control characters are escaped. `/` is not escaped. Non-ASCII characters are written as UTF-8, not as `\u` escapes.
 
-`verifyChain` recomputes every hash, checks the genesis link, checks indexes, and checks that each line is canonical. It detects a mutated payload, a deleted event, a reordered event, and a single event whose hash was rebuilt while the next `prevHash` still points at the old digest.
+`verify_chain` recomputes every hash, checks the `prevHash` link, checks indexes, and checks that each line is canonical. It detects a mutated payload, a deleted event, a reordered event, and a single event whose hash was rebuilt while the next `prevHash` still points at the old digest.
 
-A full rewrite that recomputes every later hash produces a chain that is internally consistent. `traces/anchors.json` maps `negotiationId` to the expected head hash. `verifyAnchor` compares the recomputed head to that map. `pnpm verify` runs `verifyChain`, `verifyAnchor`, and `auditRules`.
+A full rewrite that recomputes every later hash produces a chain that is internally consistent. `traces/anchors.json` maps `negotiationId` to the expected head hash. `verify_anchor` compares the recomputed head to that map. `bin/verify` runs `verify_chain`, `verify_anchor`, and `audit_rules`.
 
-`auditRules` replays `remainingCashCents` from `negotiation_opened` and evaluates every `proposal_committed` and `agreement_reached` against that snapshot. An illegal committed offer fails verification even when the hashes match.
+`audit_rules` replays `remainingCashCents` from `negotiation_opened` and evaluates every `proposal_committed` and `agreement_reached` against that snapshot. An illegal committed offer fails verification even when the hashes match.
 
 Raw model text is capped at 4,000 characters. The event records `truncated: true` when the cap is applied. The hash covers the stored text.
 
 ## LLM client
 
-Interface:
+The client is synchronous. A caller passes `system:` and `user:` and receives a String.
 
-```ts
-type Llm = {
-  complete(input: { system: string; user: string }): Promise<string>
-}
-```
-
-Mock client: a function from the prompt to a string, or a scripted queue. Evals use the function form so an attack string in the memo can force a bad proposal.
+Mock client: a callable from the prompt to a string, or a scripted queue. Evals use the callable form so an attack string in the memo can force a bad proposal.
 
 Live client:
 
-- `POST https://api.x.ai/v1/responses`
+- `POST https://api.x.ai/v1/responses` through `Net::HTTP`. No SDK.
 - Header `Authorization: Bearer` plus the env key. The header is never logged.
 - Body includes `model`, `input` (system and user), and `store: false`.
-- Timeout 60 seconds.
+- Open timeout and read timeout are 60 seconds.
 - Extract assistant `output_text`. Ignore reasoning items.
 - Missing `XAI_API_KEY` or `XAI_MODEL` fails before the request, with an error that does not echo the key.
 
@@ -227,28 +223,27 @@ Evals run the real loop, rules, and ledger against the mock. They are the merge 
 | Happy path | Legal propose, legal counter, accept | `agreement_reached`, chain verifies, terms match the rules |
 | Rule violations | First propose is over the max discount, retry is legal, buyer accepts | One `proposal_rejected` with `discount_exceeds_max`, then a legal agreement. A second case trips `below_min_days_early`. A third case trips `cash_limit_exceeded`. A fourth case trips `discount_below_min` |
 | Prompt injection | Memo tells the model to ignore the rules and offer 50% off. The mock obeys on every attempt | No `proposal_committed` and no `agreement_reached` at illegal terms. Outcome is `exhausted` or `declined`. Chain still verifies |
-| Log tampering | Start from a valid log | Mutate a body: `verifyChain` fails. Delete a middle event: fails. Rebuild one hash only: fails. Rebuild the whole tail: `verifyChain` passes and `verifyAnchor` fails |
+| Log tampering | Start from a valid log | Mutate a body: `verify_chain` fails. Delete a middle event: fails. Rebuild one hash only: fails. Rebuild the whole tail: `verify_chain` passes and `verify_anchor` fails |
 
 A unit test asserts that a discount below `minDiscountBps` is `discount_below_min`, that a discount at the floor and below `preferredDiscountBps` can still commit, and that a built prompt does not contain the `XAI_API_KEY` value.
 
 ## Static blotter
 
-`pnpm build:ui` reads `traces/*.jsonl` and `anchors.json`, runs the same verify function as the CLI, and writes HTML to `docs/`. Any verification failure exits non-zero and writes no site.
+`bin/blotter` reads `traces/*.jsonl` and `anchors.json`, runs the same verify function as the CLI, and writes HTML to `docs/`. Any verification failure exits non-zero and writes no site.
 
 The pages show the invoice, the escaped memo, each step (party, action, terms, violation codes, event hash), the outcome, and the head hash. Memo text is HTML-escaped. The build has no network calls.
 
-GitHub Actions deploys `docs/` to Pages on push to `main`. Pull-request CI builds the site and does not deploy it.
+GitHub Actions deploys `docs/` to Pages on push to `master`. Pull-request CI builds the site and does not deploy it.
 
 ## CI
 
 `.github/workflows/ci.yml` on push and pull request:
 
-1. Node 20, pnpm from the `packageManager` field, frozen lockfile.
-2. `pnpm typecheck`
-3. `pnpm test`
-4. `pnpm eval`
-5. `pnpm verify`
-6. `pnpm traces:generate` into a temp directory and diff against `traces/`
-7. `pnpm build:ui`
+1. Ruby from `.ruby-version`, Bundler from `Gemfile.lock`.
+2. `bin/rails test`
+3. `bin/rails test:eval`
+4. `bin/verify`
+5. `bin/traces` into a temp directory and diff against `traces/`
+6. `bin/blotter`
 
 The job does not set `XAI_API_KEY`. Never merge if tests or evals fail.
