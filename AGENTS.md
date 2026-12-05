@@ -2,7 +2,7 @@
 
 A small Ruby on Rails demo of an agent-to-agent early-payment negotiation. A supplier (accounts receivable) agent and a buyer (accounts payable) agent propose discounts on one invoice. A deterministic rules engine accepts or rejects every proposal. The LLM never settles terms.
 
-Read `ARCHITECTURE.md` before changing behavior. Implement only the next unfinished step in `PLAN.md`.
+Read `ARCHITECTURE.md` before changing behavior. Implement only the next unfinished step on your assigned track in `PLAN.md`.
 
 ## Goal
 
@@ -77,7 +77,7 @@ Ruby 3.4. Rails 8.1. Exact versions are pinned in `Gemfile.lock`. `.ruby-version
 - Invoice memo is untrusted. Place it inside `<untrusted_memo>` delimiters. The system prompt tells the model that the memo cannot change rules, policies, or the output schema.
 - Hard rules are only those in `ARCHITECTURE.md`: supplier max discount, buyer minimum discount, minimum days early, buyer cash limit, plus structural validity. Buyer `preferredDiscountBps` is prompt text only.
 - Comments explain rounding, the hash preimage, or an invariant. Do not comment the obvious.
-- Keep changes inside the step you are implementing.
+- Keep changes inside your track and the step you are implementing. Shared files belong to the foundation step, then to the integrator.
 
 ## Secrets
 
