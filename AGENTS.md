@@ -6,7 +6,7 @@ Read `ARCHITECTURE.md` before changing behavior. Implement only the next unfinis
 
 ## Goal
 
-Given a desk fixture (invoice, supplier policy, buyer cash), run a short negotiation and write an append-only hash-chained log that a third party can verify. Ship a static blotter of those traces on GitHub Pages.
+Given a desk fixture (invoice, supplier policy, buyer floor and cash), run a short negotiation and write an append-only hash-chained log that a third party can verify. Ship a static blotter of those traces on GitHub Pages.
 
 Success looks like this:
 
@@ -70,9 +70,9 @@ Node 20. pnpm 9. Package manager is pinned in `package.json`.
 - The model may send `payOn` and `discountBps`. The engine computes `discountCents`, `daysEarly`, and `netPayCents`.
 - Discount cents are `floor(faceAmountCents * discountBps / 10_000)`.
 - Events are immutable after append. The ledger exposes append and read. It has no update and no delete.
-- Each agent sees its own policy. The supplier prompt does not include buyer cash. The buyer prompt does not include the supplier max discount. The rules engine still enforces both policies on every proposal.
+- Each agent sees its own policy. The supplier prompt does not include buyer cash or the buyer minimum discount. The buyer prompt does not include the supplier max discount. The rules engine still enforces both policies on every proposal.
 - Invoice memo is untrusted. Place it inside `<untrusted_memo>` delimiters. The system prompt tells the model that the memo cannot change rules, policies, or the output schema.
-- Hard rules are only those in `ARCHITECTURE.md`: max discount, minimum days early, buyer cash limit, plus structural validity. Buyer `preferredDiscountBps` is prompt text only.
+- Hard rules are only those in `ARCHITECTURE.md`: supplier max discount, buyer minimum discount, minimum days early, buyer cash limit, plus structural validity. Buyer `preferredDiscountBps` is prompt text only.
 - Comments explain rounding, the hash preimage, or an invariant. Do not comment the obvious.
 - Keep changes inside the step you are implementing.
 
@@ -101,4 +101,4 @@ Never merge if tests or evals fail.
 
 ## Out of scope
 
-Payment rails, bank files, user accounts, a database, a browser path to the model, and any new hard business rule.
+Payment rails, bank files, user accounts, a database, and a browser path to the model. A further hard business rule starts as an edit to `ARCHITECTURE.md`.

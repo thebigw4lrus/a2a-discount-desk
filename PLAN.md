@@ -20,9 +20,10 @@ Done when CI is green on a pull request with no API key.
 
 ## PR 2 — Domain and money
 
-- Types for invoice, supplier policy, buyer policy, and engine terms.
+- Types for invoice, supplier policy, buyer policy, and engine terms. The buyer policy carries `minDiscountBps` as the floor and `preferredDiscountBps` as guidance.
 - `discountCents` floor division, civil-date `daysEarly`, `netPayCents`.
 - Parsers that reject non-integers, bad dates, and non-USD currency.
+- A buyer `minDiscountBps` greater than the supplier `maxDiscountBps` is an invalid fixture.
 - Unit tests, including a face amount where `bps` rounding would gain a cent if it rounded half up.
 
 Done when money tests pass and the rules module does not yet exist.
@@ -30,8 +31,9 @@ Done when money tests pass and the rules module does not yet exist.
 ## PR 3 — Rules engine
 
 - Pure `evaluate` with the codes in `ARCHITECTURE.md`.
-- Table tests for max discount, minimum days early, cash limit, `not_early`, and out-of-range bps.
-- One test that a discount below `preferredDiscountBps` returns ok when the three hard rules pass.
+- Table tests for max discount, buyer minimum discount, minimum days early, cash limit, `not_early`, and out-of-range bps.
+- One test that a discount below `minDiscountBps` is `discount_below_min`.
+- One test that a discount at or above `minDiscountBps` and below `preferredDiscountBps` returns ok when the other hard rules pass.
 
 Done when rule tests pass and nothing calls an LLM.
 
@@ -47,7 +49,7 @@ Done when ledger tests pass with no network.
 
 - Prompt builder for supplier and buyer, memo delimiters, own-policy numbers only, retry text with violation codes.
 - `Llm` interface and scripted mock.
-- Tests: memo is inside `<untrusted_memo>`, supplier prompt has no cash limit, buyer prompt has no max discount, prompt text does not contain a dummy `XAI_API_KEY` planted in the environment.
+- Tests: memo is inside `<untrusted_memo>`, supplier prompt has no cash limit and no buyer minimum, buyer prompt has no max discount, prompt text does not contain a dummy `XAI_API_KEY` planted in the environment.
 
 Done when these tests pass and the live client does not exist yet.
 
